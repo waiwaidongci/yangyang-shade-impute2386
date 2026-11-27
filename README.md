@@ -35,10 +35,20 @@ PE-01-01,PE-01,pending,mesh30,19.8,78.1,
 4. 复核员通过 `POST /api/runs/{id}/review` 提交 `{"decision":"approved","note":"已核对补测清单"}`。
 5. 从 `GET /api/runs/{id}/export/missing_cells` 下载交班表。字段误差、遮挡明细和冻结尺度各有独立导出表。
 
+## 近邻参数换参（真实补测对照）
+
+留出回测只能反映单字段随机遮挡，换近邻数前还要用真实回台补测比一轮。换参试验把当前在用近邻数（基线，取自最近一版复核通过的运行）与候选近邻数，在首条实测入账前各锁一份估值，之后真实补测可晚到、可更正。
+
+1. `POST /api/trials` 提交 `{"label":"近邻换参对照","dataset_id":1,"candidate_neighbors":7,"tolerances":{}}`，容差可省略，默认见 `GET /api/spec` 的 `tolerance_defaults`。返回的试验在第一条实测前已锁定两套估值。
+2. 补测到位后 `POST /api/trials/{id}/actuals` 录入 `{"reading_id":"PE-01-01","field":"temp_c","value":20.1}`；重复录入即按最新修订更正，晚到的实测照收。
+3. `GET /api/trials/{id}` 查看批次补齐进度，`GET /api/trials/{id}/score` 查看合格批次上按各字段容差算出的两套超差率（估不出值的单元计超差）。
+4. 约定批次补齐后，复核员 `POST /api/trials/{id}/decision`；候选超差率严格更低才 `switch`，否则 `hold`，决定时冻结签交班表。
+5. `GET /api/trials/{id}/export/handover` 下载已签交班表。换参后若实测更正使候选不再占优，复核员用 `POST /api/trials/{id}/revert`（随附更正后的实测，同一提交）恢复原近邻数，已签交班表照旧可下载。
+
 ## 计算与数据范围
 
 同档训练读数的标准差用于缩放目标字段之外的有效已测列。算法取标准化均方根距离最小的 `neighbors` 条记录，按距离倒数加权。如果有零距离记录，就取所有零距离供体的均值。可用字段数低于 `min_anchors` 或同档记录不足时，导出人工补测原因。`mask_seed` 决定留出批遮挡顺序。每行隐藏一个字段，KNN 与同档训练中位数在相同可估单元上按字段对比 MAE。单列随机遮挡的覆盖率只适用于此回测设定。
 
-数据要按 `train`、`holdout`、`pending` 整批分区，定义在 `backend/src/domain/settings.py`，并由 `records.py` 校验。`Role`、`RunStatus` 和 `Decision` 定义于 `backend/src/constants/workflow.py`，用于鉴权、worker 状态与签核接口。业务代码位于 `backend/src/domain`，应用层位于 `backend/src/{routes,services,models,schemas}`，数据库初始化与 seed 位于 `backend/migrations`、`backend/scripts`。`.env.example` 包含端口、签名密钥及演示数据开关。
+数据要按 `train`、`holdout`、`pending` 整批分区，定义在 `backend/src/domain/settings.py`，并由 `records.py` 校验。`Role`、`RunStatus` 和 `Decision` 定义于 `backend/src/constants/workflow.py`，用于鉴权、worker 状态与签核接口。换参试验的领域规则在 `backend/src/domain/trials.py`（纯标准库），超差判定为 `|实测-估值| > 字段容差`，容差默认值与上限在 `settings.py` 的 `TOLERANCE_DEFAULTS`、`TOLERANCE_MAX`。业务代码位于 `backend/src/domain`，应用层位于 `backend/src/{routes,services,models,schemas}`，数据库初始化与 seed 位于 `backend/migrations`、`backend/scripts`。`.env.example` 包含端口、签名密钥及演示数据开关。领域与接口测试在 `backend/tests`，无需第三方服务即可运行 `python -m unittest discover -s tests`（接口测试需安装 requirements 中的 Web 依赖）。
 
 第三方依赖采用各自的许可证。

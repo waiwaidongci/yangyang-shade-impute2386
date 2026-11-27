@@ -2,6 +2,9 @@
 
 FIELDS = {'temp_c': (-10, 65), 'rh_pct': (0, 100), 'par': (0, 3000)}
 SPLITS = ('train', 'holdout', 'pending')
+# 各字段超差判定容差（与 units 同量纲）：真实补测与估值之差的绝对值不超过容差即合格。
+TOLERANCE_DEFAULTS = {'temp_c': 0.5, 'rh_pct': 2.0, 'par': 30.0}
+TOLERANCE_MAX = {'temp_c': 10.0, 'rh_pct': 20.0, 'par': 500.0}
 COLUMNS = ['reading_id', 'batch_id', 'partition', 'shade_class', *FIELDS]
 PARAMETERS = [
     {'key': 'neighbors', 'label': '邻居数', 'min': 1, 'max': 25, 'default': 5, 'step': 1},
@@ -16,6 +19,8 @@ SPEC = {
     'description': '按遮阳网档位仅使用冻结训练批，比较 KNN 插补与同档中位数。',
     'partitions': list(SPLITS),
     'units': {'temp_c': '°C', 'rh_pct': '%', 'par': 'µmol/m²/s'},
+    'tolerance_defaults': TOLERANCE_DEFAULTS,
+    'tolerance_max': TOLERANCE_MAX,
 }
 
 
